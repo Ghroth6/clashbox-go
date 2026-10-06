@@ -2,7 +2,7 @@
 
 本仓派生自 [wefuture/golang_go 的 feature/tlsgd_mode_support 分支](https://gitee.com/wefuture/golang_go/tree/feature/tlsgd_mode_support)，用于 OHOS TLS GD 构建，保留本工程的 bootstrap 修正。普通官方 Go 发行版不能直接替代这里所需的专用编译器。
 
-编译器准备及工程验证步骤见 [clashbox-meta](https://github.com/Ghroth6/clashbox-meta)（私有，需权限）；标准工作空间中的协调仓位于 `../../meta`。自动化协作入口见 [AGENTS.md](AGENTS.md)。本仓存在不代表应用或原生核心已经通过构建。
+编译器准备及工程验证步骤见 [clashbox-meta](https://github.com/Ghroth6/clashbox-meta)（私有，需权限）；标准工作空间中的协调仓位于 `../../meta`。自动化协作入口见 [AGENTS.md](AGENTS.md)。当前 clashoh 的 M1a 构建仍使用此 OHOS Go 编译器；已验证的源码、工具和制品以应用仓 docs/verification/m1a-2026-10-06.md 为准。新构建入口为应用仓 app/ENVIRONMENT.md，编译器历史准备说明从 archive/clashbox/README.md 进入。独立工具链交付仍未收敛，本仓存在不等于任意新构建已验收。
 
 ## 上游原始说明
 
