@@ -127,7 +127,7 @@ type CmdFlags struct {
 	WB                 bool         "help:\"enable write barrier\"" // TODO: remove
 	PgoProfile         string       "help:\"read profile or pre-process profile from `file`\""
 	ErrorURL           bool         "help:\"print explanatory URL with error message if applicable\""
-	Tlsmodegd          *bool        "help:\"generate code that thread local storage with general dynamic mode. currently only support Arm64\"" // &Ctxt.Tlsmodegd, set below
+	Tlsmodegd          *bool        "help:\"generate general-dynamic thread-local storage code (ARM64 and Linux AMD64 shared libraries)\"" // &Ctxt.Flag_tlsmodelgd, set below
 
 	// Configuration derived from flags; not a flag itself.
 	Cfg struct {

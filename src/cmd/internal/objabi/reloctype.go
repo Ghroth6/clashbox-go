@@ -395,6 +395,11 @@ const (
 	// just used in the linker to order the inittask records appropriately.
 	R_INITORDER
 
+	// AMD64 ELF TLS descriptor address and resolver-call marker. These require
+	// external linking; the resolver returns an offset from the thread pointer.
+	R_AMD64_TLS_DESC
+	R_AMD64_TLS_DESC_CALL
+
 	// R_WEAK marks the relocation as a weak reference.
 	// A weak relocation does not make the symbol it refers to reachable,
 	// and is only honored by the linker if the symbol is in some other way

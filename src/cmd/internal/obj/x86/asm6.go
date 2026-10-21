@@ -2257,7 +2257,7 @@ func span6(ctxt *obj.Link, s *obj.LSym, newprog obj.ProgAlloc) {
 			// Only need to mark the second instruction, which has
 			// REG_TLS as Index. (It is okay to interrupt and restart
 			// the first instruction.)
-			return p.From.Index == REG_TLS
+			return p.Mark&markTLSDescUnsafe != 0 || p.From.Index == REG_TLS || p.To.Index == REG_TLS
 		}
 		obj.MarkUnsafePoints(ctxt, s.Func().Text, newprog, useTLS, nil)
 	}
@@ -3540,7 +3540,10 @@ func vaddr(ctxt *obj.Link, p *obj.Prog, a *obj.Addr, r *obj.Reloc) int64 {
 			log.Fatalf("reloc")
 		}
 
-		if a.Name == obj.NAME_GOTREF {
+		if p.Mark&markTLSDesc != 0 && p.As == ALEAQ {
+			r.Siz = 4
+			r.Type = objabi.R_AMD64_TLS_DESC
+		} else if a.Name == obj.NAME_GOTREF {
 			r.Siz = 4
 			r.Type = objabi.R_GOTPCREL
 		} else if useAbs(ctxt, s) {
@@ -3554,6 +3557,9 @@ func vaddr(ctxt *obj.Link, p *obj.Prog, a *obj.Addr, r *obj.Reloc) int64 {
 		r.Off = -1 // caller must fill in
 		r.Sym = s
 		r.Add = a.Offset
+		if r.Type == objabi.R_AMD64_TLS_DESC {
+			r.Add -= 4 // ELF relocations are relative to the relocation's start.
+		}
 
 		return 0
 	}
@@ -4689,6 +4695,16 @@ func (ab *AsmBuf) doasm(ctxt *obj.Link, cursym *obj.LSym, p *obj.Prog) {
 				ab.asmando(ctxt, cursym, p, &p.To, int(o.op[z+1]))
 
 			case Zcallindreg:
+				if p.Mark&markTLSDesc != 0 {
+					cursym.AddRel(ctxt, obj.Reloc{
+						Type: objabi.R_AMD64_TLS_DESC_CALL,
+						Off:  int32(p.Pc),
+						// ELF's call relocation is a marker. Size two keeps it
+						// in Go's external relocation stream without changing CALL.
+						Siz: 2,
+						Sym: ctxt.Lookup("runtime.tlsg"),
+					})
+				}
 				cursym.AddRel(ctxt, obj.Reloc{
 					Type: objabi.R_CALLIND,
 					Off:  int32(p.Pc),

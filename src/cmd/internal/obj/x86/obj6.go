@@ -70,6 +70,9 @@ func CanUse1InsnTLS(ctxt *obj.Link) bool {
 }
 
 func progedit(ctxt *obj.Link, p *obj.Prog, newprog obj.ProgAlloc) {
+	if p.Mark&markTLSDesc != 0 {
+		return // Already expanded; do not apply ordinary global-symbol rewrites.
+	}
 	// Thread-local storage references use the TLS pseudo-register.
 	// As a register, TLS refers to the thread-local storage base, and it
 	// can only be loaded into another register:
@@ -157,6 +160,11 @@ func progedit(ctxt *obj.Link, p *obj.Prog, newprog obj.ProgAlloc) {
 			p.From.Index = REG_NONE
 			p.From.Offset = 0
 		}
+	}
+
+	if useTLSDesc(ctxt) && p.As == AMOVQ && p.From.Type == obj.TYPE_REG && p.From.Reg == REG_TLS && p.To.Type == obj.TYPE_REG {
+		expandTLSDesc(ctxt, p, newprog)
+		return
 	}
 
 	// Android and Windows use a tls offset determined at runtime. Rewrite
@@ -593,8 +601,60 @@ func rewriteToPcrel(ctxt *obj.Link, p *obj.Prog, newprog obj.ProgAlloc) {
 
 // Prog.mark
 const (
-	markBit = 1 << 0 // used in errorCheck to avoid duplicate work
+	markBit           = 1 << 0 // used in errorCheck to avoid duplicate work
+	markTLSDesc       = 1 << 1 // TLS descriptor address or resolver call
+	markTLSDescUnsafe = 1 << 2 // balanced save/resolve/restore sequence
 )
+
+func useTLSDesc(ctxt *obj.Link) bool {
+	return ctxt.Arch.Family == sys.AMD64 && ctxt.Headtype == objabi.Hlinux &&
+		!isAndroid && ctxt.Flag_shared && ctxt.Flag_tlsmodelgd
+}
+
+// expandTLSDesc preserves MOVQ TLS, dst's register and flag semantics. The
+// x86-64 TLS descriptor ABI returns a TP-relative offset in AX and preserves
+// every other register, including vector registers, but may clobber flags.
+// Keep each instruction visible to stack accounting and unsafe-point marking.
+func expandTLSDesc(ctxt *obj.Link, p *obj.Prog, newprog obj.ProgAlloc) {
+	dst := p.To.Reg
+	if dst == REG_SP {
+		ctxt.Diag("general-dynamic TLS cannot load the TLS base into SP")
+		return
+	}
+	p.As = APUSHFQ
+	p.From = obj.Addr{}
+	p.To = obj.Addr{}
+	p.Spadj = 8
+	p.Mark |= markTLSDescUnsafe
+	appendProg := func(as obj.As) *obj.Prog {
+		p = obj.Appendp(p, newprog)
+		p.As = as
+		p.Mark |= markTLSDescUnsafe
+		return p
+	}
+	if dst != REG_AX {
+		appendProg(APUSHQ)
+		p.From = obj.Addr{Type: obj.TYPE_REG, Reg: REG_AX}
+		p.Spadj = 8
+	}
+	appendProg(ALEAQ)
+	p.From = obj.Addr{Type: obj.TYPE_MEM, Name: obj.NAME_EXTERN, Sym: ctxt.Lookup("runtime.tlsg")}
+	p.To = obj.Addr{Type: obj.TYPE_REG, Reg: REG_AX}
+	p.Mark |= markTLSDesc
+	appendProg(obj.ACALL)
+	p.To = obj.Addr{Type: obj.TYPE_MEM, Reg: REG_AX}
+	p.Mark |= markTLSDesc
+	if dst != REG_AX {
+		appendProg(AMOVQ)
+		p.From = obj.Addr{Type: obj.TYPE_REG, Reg: REG_AX}
+		p.To = obj.Addr{Type: obj.TYPE_REG, Reg: dst}
+		appendProg(APOPQ)
+		p.To = obj.Addr{Type: obj.TYPE_REG, Reg: REG_AX}
+		p.Spadj = -8
+	}
+	appendProg(APOPFQ)
+	p.Spadj = -8
+}
 
 func preprocess(ctxt *obj.Link, cursym *obj.LSym, newprog obj.ProgAlloc) {
 	if cursym.Func().Text == nil || cursym.Func().Text.Link == nil {
@@ -609,7 +669,7 @@ func preprocess(ctxt *obj.Link, cursym *obj.LSym, newprog obj.ProgAlloc) {
 
 	hasCall := false
 	for q := p; q != nil; q = q.Link {
-		if q.As == obj.ACALL || q.As == obj.ADUFFCOPY || q.As == obj.ADUFFZERO {
+		if q.As == obj.ACALL && q.Mark&markTLSDesc == 0 || q.As == obj.ADUFFCOPY || q.As == obj.ADUFFZERO {
 			hasCall = true
 			break
 		}
@@ -648,6 +708,9 @@ func preprocess(ctxt *obj.Link, cursym *obj.LSym, newprog obj.ProgAlloc) {
 		for q := p; q != nil; q = q.Link {
 			switch q.As {
 			case obj.ACALL:
+				if q.Mark&markTLSDesc != 0 {
+					continue // A TLS load does not change the function's frame convention.
+				}
 				// Treat common runtime calls that take no arguments
 				// the same as duffcopy and duffzero.
 				if !isZeroArgRuntimeCall(q.To.Sym) {
