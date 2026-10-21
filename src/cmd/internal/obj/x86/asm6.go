@@ -36,6 +36,7 @@ import (
 	"cmd/internal/sys"
 	"encoding/binary"
 	"fmt"
+	"internal/abi"
 	"internal/buildcfg"
 	"log"
 	"strings"
@@ -2220,7 +2221,7 @@ func span6(ctxt *obj.Link, s *obj.LSym, newprog obj.ProgAlloc) {
 	// splice padding nops into Progs
 	for _, n := range nops {
 		pp := n.p
-		np := &obj.Prog{Link: pp.Link, Ctxt: pp.Ctxt, As: obj.ANOP, Pos: pp.Pos.WithNotStmt(), Pc: pp.Pc + int64(pp.Isize), Isize: uint8(n.n)}
+		np := &obj.Prog{Link: pp.Link, Ctxt: pp.Ctxt, As: obj.ANOP, Pos: pp.Pos.WithNotStmt(), Pc: pp.Pc + int64(pp.Isize), Isize: uint8(n.n), Mark: pp.Mark & markTLSDescUnsafe}
 		pp.Link = np
 	}
 
@@ -2253,34 +2254,20 @@ func span6(ctxt *obj.Link, s *obj.LSym, newprog obj.ProgAlloc) {
 	// is not async preemptible, as if it is preempted and resumed on
 	// a different thread, the TLS address may become invalid.
 	if !CanUse1InsnTLS(ctxt) {
-		if useTLSDesc(ctxt) {
-			// A dynamic TLS offset can differ between threads. Keep the
-			// interval between resolving it and all TLS memory accesses
-			// nonpreemptible, including intervening ordinary instructions.
-			// Be conservative about hand-written assembly's control flow.
-			var first, last *obj.Prog
-			for p := s.Func().Text; p != nil; p = p.Link {
-				if first == nil && p.Mark&markTLSDescUnsafe != 0 {
-					first = p
-				}
-				if p.From.Index == REG_TLS || p.To.Index == REG_TLS {
-					last = p
-				}
-			}
-			if first != nil && last != nil {
-				for p := first; p != nil; p = p.Link {
-					p.Mark |= markTLSDescUnsafe
-					if p == last {
-						break
-					}
-				}
-			}
-		}
 		useTLS := func(p *obj.Prog) bool {
 			// Only need to mark the second instruction, which has
 			// REG_TLS as Index. (It is okay to interrupt and restart
 			// the first instruction.)
 			if useTLSDesc(ctxt) {
+				// Compiler-generated TLS loads are consecutive resolve/use
+				// pairs. Keep only that pair unsafe, so ordinary code between
+				// separate loads remains preemptible. Hand-written assembly
+				// is already excluded by the runtime's FuncFlagAsm check.
+				// Existing unsafe-point metadata must break the scan: otherwise
+				// a safe PCDATA inside it could override the newly added range.
+				if p.As == obj.APCDATA && p.From.Offset == abi.PCDATA_UnsafePoint {
+					return false
+				}
 				return p.Mark&markTLSDescUnsafe != 0 || p.From.Index == REG_TLS || p.To.Index == REG_TLS
 			}
 			return p.From.Index == REG_TLS

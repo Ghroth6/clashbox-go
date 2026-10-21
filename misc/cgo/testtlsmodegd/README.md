@@ -13,9 +13,12 @@ preserves general and vector registers except AX, and may change processor
 flags, as specified in the [x86-64 psABI](https://gitlab.com/x86-psABIs/x86-64-ABI)
 and the [descriptor proposal](https://www.fsfla.org/~lxoliva/writeups/TLS/RFC-TLSDESC-x86.txt).
 The assembler saves flags and, when needed, AX around a real indirect CALL.
-Every push/pop has stack metadata. The descriptor and subsequent TLS access
-interval is asynchronous-preemption unsafe because its offset can differ
-between threads.
+Every push/pop has stack metadata. Each descriptor sequence and its immediately
+following TLS access are asynchronous-preemption unsafe because the offset can
+differ between threads. Separate accesses do not make intervening ordinary Go
+code unsafe. Existing unsafe-point PCDATA breaks the marking scan so write
+barrier transitions keep their meaning. Hand-written assembly already excludes
+asynchronous preemption through the runtime's `FuncFlagAsm` check.
 
 The supported OHOS AMD64 resolver must be an unsplittable leaf using at most
 16 bytes below its return address. The linker counts those 16 bytes, the
@@ -51,6 +54,7 @@ After copying both outputs through the separately authorized target workflow:
 ```text
 tlsmodegd_driver /absolute/path/libtlsmodegd.so
 tlsmodegd_driver /absolute/path/libtlsmodegd.so --stress
+tlsmodegd_driver /absolute/path/libtlsmodegd.so --preempt
 ```
 
 The first command checks ordinary `dlopen(RTLD_NOW|RTLD_LOCAL)` and an exported
@@ -62,6 +66,13 @@ assembly also checks AX and other TLS destinations, the direct TLS form,
 zero/carry flags, XMM0, live caller registers, and SP-relative stack canaries.
 The ARM64 build retains the existing descriptor path; its AMD64-specific
 assembly check is omitted.
+
+`--preempt` has a five-second process alarm. At `GOMAXPROCS(1)`, it requires a
+timer goroutine to stop an atomic loop between two ABI0 calls. A broad TLS
+unsafe interval starves that goroutine. `-CompilerListing` saves actual `-S`
+output; `check-listing.ps1 -Listing <build.log> -Report <report.json>` decodes
+unsafe-point state at each descriptor instruction, after a real write barrier,
+and at the ordinary loop branch.
 
 The budget counterexample is a separate expected-failure build:
 
