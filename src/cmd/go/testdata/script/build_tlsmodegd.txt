@@ -1,0 +1,15 @@
+# AMD64 GD is an explicit OHOS Linux c-shared build mode.
+env GO111MODULE=off
+env GOARCH=amd64
+env GOOS=linux
+! go build -tlsmodegd main.go
+stderr '-tlsmodegd on amd64 requires the gc compiler, GOOS=linux and -buildmode=c-shared'
+
+env GOOS=windows
+! go build -tlsmodegd -buildmode=c-shared main.go
+stderr '-tlsmodegd on amd64 requires the gc compiler, GOOS=linux and -buildmode=c-shared'
+
+-- main.go --
+package main
+
+func main() {}

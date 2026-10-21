@@ -6,6 +6,8 @@
 
 受 Git 管理的编译器源码、生成的 `bin/go.exe` 与 `local/` 中的 bootstrap 缓存分别管理。取得源码不等于已经取得可运行编译器；缓存不等于工具链制品，也不替代构建输入回执。独立工具链交付仍未收敛，不能将此仓随旧应用一并删除。
 
+`-tlsmodegd` 保留 ARM64 路径，并为 `GOOS=linux` 的 AMD64 `c-shared` 增加 TLS descriptor 支持。AMD64 当前依赖 OHOS resolver 的具体寄存器和栈合同，不代表任意 Linux/glibc 加载器兼容；实现边界、ELF 门禁和线程／回调／信号回归入口见 [TLS 回归说明](misc/cgo/testtlsmodegd/README.md)。构建工具链须记录实际 make 时的源码提交及 `go.exe` 和全部工具摘要，不能用日后 GOROOT 的 HEAD 代替二进制来源。
+
 ## 上游原始说明
 
 以下为 Go 上游介绍，其通用下载安装流程不等同于本工程的 OHOS 编译器准备流程。
