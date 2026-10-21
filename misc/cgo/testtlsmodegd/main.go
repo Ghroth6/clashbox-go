@@ -4,9 +4,107 @@
 
 package main
 
+/*
+#include <stdint.h>
+uintptr_t tlsmodegd_thread_id(void);
+void tlsmodegd_set_cookie(int);
+int tlsmodegd_cookie(void);
+int tlsmodegd_round_trip(uintptr_t);
+*/
 import "C"
+
+import (
+	"os"
+	"os/signal"
+	"runtime"
+	"sync"
+	"sync/atomic"
+	"syscall"
+
+	"testtlsmodegd/asmcheck"
+)
+
+var signals atomic.Uint64
+
+func init() {
+	runtime.GOMAXPROCS(4)
+	ch := make(chan os.Signal, 32)
+	signal.Notify(ch, syscall.SIGUSR1)
+	go func() {
+		for range ch {
+			signals.Add(1)
+		}
+	}()
+}
 
 //export TLSModeGDValue
 func TLSModeGDValue() C.int { return 42 }
+
+//export TLSModeGDCallback
+func TLSModeGDCallback(thread C.uintptr_t, cookie C.int) C.int {
+	if C.tlsmodegd_thread_id() != thread || cookie != 77 || C.tlsmodegd_cookie() != 77 {
+		return -1
+	}
+	return 42
+}
+
+//go:noinline
+func stackProbe(depth int) int {
+	var frame [256]byte
+	frame[depth&255] = byte(depth)
+	if depth == 0 {
+		return 0
+	}
+	value := stackProbe(depth - 1)
+	runtime.KeepAlive(&frame)
+	return value + int(frame[depth&255])
+}
+
+func exercise() int {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	thread := C.tlsmodegd_thread_id()
+	C.tlsmodegd_set_cookie(77)
+	if !asmcheck.Check() {
+		return 1
+	}
+	if C.tlsmodegd_round_trip(thread) != 42 {
+		return 2
+	}
+	if stackProbe(64) != 2080 {
+		return 3
+	}
+	runtime.Gosched()
+	if C.tlsmodegd_thread_id() != thread || C.tlsmodegd_cookie() != 77 {
+		return 4
+	}
+	return 0
+}
+
+//export TLSModeGDExercise
+func TLSModeGDExercise() C.int { return C.int(exercise()) }
+
+//export TLSModeGDGoroutines
+func TLSModeGDGoroutines() C.int {
+	var failures atomic.Int32
+	var done sync.WaitGroup
+	for i := 0; i < 16; i++ {
+		done.Add(1)
+		go func() {
+			defer done.Done()
+			for j := 0; j < 50; j++ {
+				if exercise() != 0 {
+					failures.Add(1)
+				}
+			}
+		}()
+	}
+	done.Wait()
+	runtime.GC()
+	return C.int(failures.Load())
+}
+
+//export TLSModeGDSignalCount
+func TLSModeGDSignalCount() C.ulonglong { return C.ulonglong(signals.Load()) }
 
 func main() {}

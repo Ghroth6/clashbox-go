@@ -22,9 +22,9 @@ $taskSysroot=(Join-Path $taskSdk 'sysroot').Replace('\','/')
 $env:CGO_CFLAGS="--target=$taskTarget --sysroot=$taskSysroot -D__MUSL__ -fPIC"
 $env:CGO_LDFLAGS="--target=$taskTarget --sysroot=$taskSysroot"
 $taskLibrary=Join-Path $taskOut 'libtlsmodegd.so'
-$taskArgs=@('build','-buildvcs=false','-buildmode=c-shared','-o',$taskLibrary)
+$taskArgs=@('-C',$PSScriptRoot,'build','-buildvcs=false','-buildmode=c-shared','-o',$taskLibrary)
 if (!$InitialExec) { $taskArgs+='-tlsmodegd' }
-$taskArgs+=Join-Path $PSScriptRoot 'main.go'
+$taskArgs+='.'
 & $taskGo @taskArgs *> (Join-Path $taskOut 'build.log')
 if ($LASTEXITCODE -ne 0) { throw "Go build failed; see $taskOut/build.log" }
 $taskDriver=Join-Path $taskOut 'tlsmodegd_driver'
