@@ -5,7 +5,8 @@ param(
     [Parameter(Mandatory)][string]$Out,
     [ValidateSet('amd64','arm64')][string]$Architecture='amd64',
     [switch]$InitialExec,
-    [switch]$CheckNoSplitBudget
+    [switch]$CheckNoSplitBudget,
+    [switch]$CompilerListing
 )
 $ErrorActionPreference='Stop'
 $taskGo=(Resolve-Path -LiteralPath $Go).Path
@@ -26,6 +27,7 @@ $taskLibrary=Join-Path $taskOut 'libtlsmodegd.so'
 $taskArgs=@('-C',$PSScriptRoot,'build','-buildvcs=false','-buildmode=c-shared','-o',$taskLibrary)
 if (!$InitialExec) { $taskArgs+='-tlsmodegd' }
 if ($CheckNoSplitBudget) { $taskArgs+=@('-tags=tlsbudgetfail') }
+if ($CompilerListing) { $taskArgs+=@('-gcflags=testtlsmodegd/asmcheck=-S') }
 $taskArgs+='.'
 & $taskGo @taskArgs *> (Join-Path $taskOut 'build.log')
 if ($CheckNoSplitBudget) {

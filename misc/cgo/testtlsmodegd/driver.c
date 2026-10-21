@@ -45,6 +45,8 @@ int main(int argc, char **argv) {
     setvbuf(stdout, NULL, _IONBF, 0);
     if (argc < 2 || argc > 3) return 2;
     int stress = argc == 3 && strcmp(argv[2], "--stress") == 0;
+    int preempt = argc == 3 && strcmp(argv[2], "--preempt") == 0;
+    if (preempt) alarm(5);
     pthread_t existing[8];
     if (stress) {
         for (int i = 0; i < 8; ++i) {
@@ -63,6 +65,13 @@ int main(int argc, char **argv) {
     puts("TLSMODEGD_PROGRESS: exported Go call begin");
     if (value == NULL || value() != 42) return 4;
     puts("TLSMODEGD_PASS: dlopen and exported Go call");
+    if (preempt) {
+        int (*progress)(void) = (int (*)(void))dlsym(handle, "TLSModeGDPreemption");
+        if (!progress) return 14;
+        puts("TLSMODEGD_PROGRESS: GOMAXPROCS(1) ABI0/atomic-loop/ABI0 begin");
+        if (progress() != 0) return 15;
+        puts("TLSMODEGD_PREEMPT_PASS: timer goroutine ran during the atomic loop");
+    }
     if (stress) {
         exercise = (int (*)(void))dlsym(handle, "TLSModeGDExercise");
         int (*goroutines)(void) = (int (*)(void))dlsym(handle, "TLSModeGDGoroutines");

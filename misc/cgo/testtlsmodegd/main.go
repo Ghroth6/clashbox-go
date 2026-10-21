@@ -20,6 +20,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"syscall"
+	"time"
 
 	"testtlsmodegd/asmcheck"
 )
@@ -106,5 +107,23 @@ func TLSModeGDGoroutines() C.int {
 
 //export TLSModeGDSignalCount
 func TLSModeGDSignalCount() C.ulonglong { return C.ulonglong(signals.Load()) }
+
+//export TLSModeGDPreemption
+func TLSModeGDPreemption() C.int {
+	prior := runtime.GOMAXPROCS(1)
+	defer runtime.GOMAXPROCS(prior)
+	var ready uint32
+	finished := make(chan struct{})
+	go func() {
+		time.Sleep(20 * time.Millisecond)
+		atomic.StoreUint32(&ready, 1)
+		close(finished)
+	}()
+	asmcheck.WaitBetweenABI0Calls(&ready)
+	<-finished
+	value := 42
+	asmcheck.BarrierBetweenABI0Calls(&value)
+	return 0
+}
 
 func main() {}
