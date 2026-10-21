@@ -2253,11 +2253,37 @@ func span6(ctxt *obj.Link, s *obj.LSym, newprog obj.ProgAlloc) {
 	// is not async preemptible, as if it is preempted and resumed on
 	// a different thread, the TLS address may become invalid.
 	if !CanUse1InsnTLS(ctxt) {
+		if useTLSDesc(ctxt) {
+			// A dynamic TLS offset can differ between threads. Keep the
+			// interval between resolving it and all TLS memory accesses
+			// nonpreemptible, including intervening ordinary instructions.
+			// Be conservative about hand-written assembly's control flow.
+			var first, last *obj.Prog
+			for p := s.Func().Text; p != nil; p = p.Link {
+				if first == nil && p.Mark&markTLSDescUnsafe != 0 {
+					first = p
+				}
+				if p.From.Index == REG_TLS || p.To.Index == REG_TLS {
+					last = p
+				}
+			}
+			if first != nil && last != nil {
+				for p := first; p != nil; p = p.Link {
+					p.Mark |= markTLSDescUnsafe
+					if p == last {
+						break
+					}
+				}
+			}
+		}
 		useTLS := func(p *obj.Prog) bool {
 			// Only need to mark the second instruction, which has
 			// REG_TLS as Index. (It is okay to interrupt and restart
 			// the first instruction.)
-			return p.Mark&markTLSDescUnsafe != 0 || p.From.Index == REG_TLS || p.To.Index == REG_TLS
+			if useTLSDesc(ctxt) {
+				return p.Mark&markTLSDescUnsafe != 0 || p.From.Index == REG_TLS || p.To.Index == REG_TLS
+			}
+			return p.From.Index == REG_TLS
 		}
 		obj.MarkUnsafePoints(ctxt, s.Func().Text, newprog, useTLS, nil)
 	}

@@ -392,6 +392,8 @@ func (s *LSym) checkFIPSReloc(ctxt *Link, rel Reloc) {
 		objabi.R_RISCV_RVC_JUMP,
 		objabi.R_TLS_IE,
 		objabi.R_TLS_LE,
+		objabi.R_AMD64_TLS_DESC,      // PC-relative address of a TLS descriptor
+		objabi.R_AMD64_TLS_DESC_CALL, // marker on an indirect resolver call
 		objabi.R_WEAKADDROFF:
 		// ok
 		return

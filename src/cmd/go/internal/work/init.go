@@ -304,6 +304,9 @@ func buildModeInit() {
 	}
 
 	if cfg.BuildTlsmodegd {
+		if cfg.Goarch == "amd64" && (cfg.Goos != "linux" || cfg.BuildBuildmode != "c-shared" || gccgo) {
+			base.Fatalf("-tlsmodegd on amd64 requires the gc compiler, GOOS=linux and -buildmode=c-shared")
+		}
 		if gccgo { // todo: gd params
 		} else {
 			forcedAsmflags = append(forcedAsmflags, "-tlsmodegd")
