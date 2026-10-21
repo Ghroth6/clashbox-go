@@ -4730,11 +4730,12 @@ func (ab *AsmBuf) doasm(ctxt *obj.Link, cursym *obj.LSym, p *obj.Prog) {
 						Siz: 2,
 						Sym: ctxt.Lookup("runtime.tlsg"),
 					})
+				} else {
+					cursym.AddRel(ctxt, obj.Reloc{
+						Type: objabi.R_CALLIND,
+						Off:  int32(p.Pc),
+					})
 				}
-				cursym.AddRel(ctxt, obj.Reloc{
-					Type: objabi.R_CALLIND,
-					Off:  int32(p.Pc),
-				})
 				fallthrough
 
 			case Zo_m64:

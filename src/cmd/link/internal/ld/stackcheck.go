@@ -183,6 +183,15 @@ func (sc *stackCheck) computeHeight(sym loader.Sym, graph bool) (int, []stackChe
 
 	// Check special cases.
 	if sym == sc.morestack {
+		// In OHOS AMD64 GD mode, morestack resolves TLS on the user stack
+		// before it can switch to g0. Its save/resolve/restore sequence
+		// must fit even when the caller has exhausted its NOSPLIT budget.
+		relocs := ldr.Relocs(sym)
+		for i := 0; i < relocs.Count(); i++ {
+			if relocs.At(i).Type() == objabi.R_AMD64_TLS_DESC_CALL {
+				return objabi.AMD64TLSDescMaxStack, []stackCheckEdge{{objabi.AMD64TLSDescMaxStack, 0}}
+			}
+		}
 		// morestack looks like it calls functions, but they
 		// either happen only when already on the system stack
 		// (where there is ~infinite space), or after
@@ -258,6 +267,12 @@ func (sc *stackCheck) computeHeight(sym loader.Sym, graph bool) (int, []stackChe
 				break
 			}
 			t := r.Type()
+			if t == objabi.R_AMD64_TLS_DESC_CALL {
+				// This resolver is an unsplittable leaf, not a Go closure
+				// that can grow its stack as R_CALLIND normally assumes.
+				addEdge(height+sc.callSize+objabi.AMD64TLSDescResolverStack, 0)
+				continue
+			}
 			if t.IsDirectCall() || t == objabi.R_CALLIND {
 				growth := height + sc.callSize
 				var target loader.Sym
