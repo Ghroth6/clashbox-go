@@ -4,7 +4,8 @@ param(
     [Parameter(Mandatory)][string]$NativeSdk,
     [Parameter(Mandatory)][string]$Out,
     [ValidateSet('amd64','arm64')][string]$Architecture='amd64',
-    [switch]$InitialExec
+    [switch]$InitialExec,
+    [switch]$CheckNoSplitBudget
 )
 $ErrorActionPreference='Stop'
 $taskGo=(Resolve-Path -LiteralPath $Go).Path
@@ -24,8 +25,18 @@ $env:CGO_LDFLAGS="--target=$taskTarget --sysroot=$taskSysroot"
 $taskLibrary=Join-Path $taskOut 'libtlsmodegd.so'
 $taskArgs=@('-C',$PSScriptRoot,'build','-buildvcs=false','-buildmode=c-shared','-o',$taskLibrary)
 if (!$InitialExec) { $taskArgs+='-tlsmodegd' }
+if ($CheckNoSplitBudget) { $taskArgs+=@('-tags=tlsbudgetfail') }
 $taskArgs+='.'
 & $taskGo @taskArgs *> (Join-Path $taskOut 'build.log')
+if ($CheckNoSplitBudget) {
+    if ($LASTEXITCODE -eq 0) { throw 'Unsafe NOSPLIT TLS resolver frame was accepted' }
+    $taskBuildLog=Get-Content -LiteralPath (Join-Path $taskOut 'build.log') -Raw
+    if ($taskBuildLog -notmatch 'TooLargeNOSPLIT.*nosplit stack over 792 byte limit') {
+        throw "Expected the descriptor stack budget diagnostic; see $taskOut/build.log"
+    }
+    Write-Output 'TLSMODEGD_NOSPLIT_PASS: rejected the 800-byte resolver path at the 792-byte limit'
+    return
+}
 if ($LASTEXITCODE -ne 0) { throw "Go build failed; see $taskOut/build.log" }
 $taskDriver=Join-Path $taskOut 'tlsmodegd_driver'
 & $env:CC "--target=$taskTarget" "--sysroot=$taskSysroot" (Join-Path $PSScriptRoot 'driver.c') -ldl -pthread -o $taskDriver *> (Join-Path $taskOut 'driver-build.log')
