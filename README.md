@@ -2,7 +2,7 @@
 
 本仓派生自 [wefuture/golang_go 的 feature/tlsgd_mode_support 分支](https://gitee.com/wefuture/golang_go/tree/feature/tlsgd_mode_support)，用于 OHOS TLS GD 构建，保留本工程的 bootstrap 修正。普通官方 Go 发行版不能直接替代这里所需的专用编译器。
 
-编译器准备及工程验证步骤见 [clashbox-meta](https://github.com/Ghroth6/clashbox-meta)（私有，需权限）；标准工作空间中的协调仓位于 `../../meta`。自动化协作入口见 [AGENTS.md](AGENTS.md)。当前核心构建仍使用此 OHOS Go 编译器，集成入口为应用仓 app/ENVIRONMENT.md。编译器历史准备说明从 docs/reference/README.md 的历史退役材料章节进入。
+编译器准备及工程验证步骤见 [clashbox-meta](https://github.com/Ghroth6/clashbox-meta)（私有，需权限）；标准工作空间中的协调仓位于 `../../meta`。自动化协作入口见 [AGENTS.md](AGENTS.md)。当前核心构建仍使用此 OHOS Go 编译器，集成入口为应用仓 app/ENVIRONMENT.md。
 
 受 Git 管理的编译器源码、生成的 `bin/go.exe` 与 `local/` 中的 bootstrap 缓存分别管理。取得源码不等于已经取得可运行编译器；缓存不等于工具链制品，也不替代构建输入回执。独立工具链交付仍未收敛，不能将此仓随旧应用一并删除。
 
